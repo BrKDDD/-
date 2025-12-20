@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <title>联通代充管理后台</title>
+    <link rel="stylesheet" href="https://cdn.staticfile.org/element-plus/2.3.8/index.min.css" />
+    <script src="https://cdn.staticfile.org/vue/3.3.4/vue.global.min.js"></script>
+    <script src="https://cdn.staticfile.org/element-plus/2.3.8/index.full.min.js"></script>
+    <script src="https://cdn.staticfile.org/axios/1.4.0/axios.min.js"></script>
+    
+    <style>
+        body { margin: 0; background: #f0f2f5; font-family: "Microsoft YaHei", sans-serif; }
+        .main-container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+        .login-wrapper { display: flex; justify-content: center; align-items: center; height: 100vh; background: #2d3a4b; }
+        .login-box { width: 400px; padding: 40px; background: #fff; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+        .login-title { text-align: center; font-size: 24px; font-weight: bold; margin-bottom: 30px; color: #333; }
+        .stat-row { display: flex; gap: 20px; margin-bottom: 20px; }
+        .stat-card { flex: 1; background: #fff; padding: 25px; border-radius: 8px; text-align: center; box-shadow: 0 2px 12px 0 rgba(0,0,0,0.05); }
+        .stat-title { font-size: 14px; color: #909399; margin-bottom: 10px; }
+        .stat-num { font-size: 28px; font-weight: bold; color: #409EFF; }
+        .el-table { margin-top: 15px; }
+        
+        /* 二维码上传样式 */
+        .qr-uploader .el-upload { border: 1px dashed #d9d9d9; border-radius: 6px; cursor: pointer; position: relative; overflow: hidden; transition: var(--el-transition-duration-fast); }
+        .qr-uploader .el-upload:hover { border-color: #409EFF; }
+        .qr-uploader-icon { font-size: 28px; color: #8c939d; width: 150px; height: 150px; text-align: center; line-height: 150px; display: block; }
+        .qr-preview { width: 150px; height: 150px; display: block; object-fit: contain; }
+    </style>
+</head>
+<body>
+<div id="app">
+    
+    <div v-if="!isLogin" class="login-wrapper">
+        <div class="login-box">
+            <div class="login-title">🔴 联通代充管理后台</div>
+            <el-form size="large">
+                <el-form-item label="账号">
+                    <el-input v-model="login.user" placeholder="admin"></el-input>
+                </el-form-item>
+                <el-form-item label="密码">
+                    <el-input v-model="login.pass" type="password" placeholder="默认: 123456" @keyup.enter="doLogin"></el-input>
+                </el-form-item>
+                <el-button type="danger" style="width: 100%; margin-top: 15px;" @click="doLogin" :loading="loading">立即登录</el-button>
+            </el-form>
+        </div>
+    </div>
+
+    <div v-else class="main-container">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <h2 style="margin: 0; color: #E60021;">🔴 联通活动代充平台</h2>
+            <el-button plain @click="logout">退出登录</el-button>
+        </div>
+
+        <el-tabs v-model="activeTab" type="border-card" @tab-change="handleTabChange">
+            <el-tab-pane label="数据统计" name="stats">
+                <el-radio-group v-model="statType" @change="loadStats" style="margin-bottom: 20px;">
+                    <el-radio-button label="day">今日数据</el-radio-button>
+                    <el-radio-button label="week">本周数据</el-radio-button>
+                    <el-radio-button label="month">本月数据</el-radio-button>
+                </el-radio-group>
+                <div class="stat-row">
+                    <div class="stat-card">
+                        <div class="stat-title">已完成订单数</div>
+                        <div class="stat-num">{{ stats.overview?.count || 0 }}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-title">总销售额 (元)</div>
+                        <div class="stat-num" style="color: #E60021;">¥{{ stats.overview?.amount || 0 }}</div>
+                    </div>
+                </div>
+            </el-tab-pane>
+
+            <el-tab-pane label="订单管理" name="orders">
+                <el-form :inline="true" style="background: #f9f9f9; padding: 15px; border-radius: 4px;">
+                    <el-form-item label="手机号"><el-input v-model="search.phone" placeholder="手机号搜索" clearable></el-input></el-form-item>
+                    <el-form-item label="状态">
+                        <el-select v-model="search.status" placeholder="全部状态" style="width: 120px;">
+                            <el-option label="全部" value="all"></el-option>
+                            <el-option label="待核实" value="1"></el-option>
+                            <el-option label="待充值" value="2"></el-option>
+                            <el-option label="已完成" value="3"></el-option>
+                        </el-select>
+                    </el-form-item>
+                    <el-form-item>
+                        <el-button type="primary" @click="loadOrders">查询</el-button>
+                        <el-button type="success" @click="exportExcel">导出Excel</el-button>
+                    </el-form-item>
+                </el-form>
+
+                <el-table :data="orderList" border v-loading="loading" height="600">
+                    <el-table-column prop="order_no" label="订单号" width="170" fixed></el-table-column>
+                    <el-table-column label="手机号" width="130">
+                        <template #default="{row}"><strong>{{ row.user_phone_masked }}</strong></template>
+                    </el-table-column>
+                    <el-table-column prop="package_snapshot" label="套餐名称" min-width="140"></el-table-column>
+                    <el-table-column label="金额" width="100">
+                        <template #default="{row}"><span style="color: red; font-weight: bold;">¥{{ row.pay_amount }}</span></template>
+                    </el-table-column>
+                    <el-table-column prop="user_remark" label="用户备注" min-width="150" show-overflow-tooltip></el-table-column>
+                    <el-table-column label="截图" width="100" align="center">
+                        <template #default="{row}">
+                            <el-image v-if="row.pay_proof_img" :src="row.pay_proof_img" :preview-src-list="[row.pay_proof_img]" style="width: 40px; height: 40px; border-radius: 4px; cursor: pointer;" preview-teleported></el-image>
+                            <span v-else style="color: #ccc; font-size: 12px;">无</span>
+                        </template>
+                    </el-table-column>
+                    <el-table-column label="状态" width="110" align="center">
+                        <template #default="{row}">
+                            <el-tag v-if="row.status==0" type="info">待付款</el-tag>
+                            <el-tag v-else-if="row.status==1" type="danger">待核实</el-tag>
+                            <el-tag v-else-if="row.status==2" type="warning">待充值</el-tag>
+                            <el-tag v-else-if="row.status==3" type="success">已完成</el-tag>
+                        </template>
+                    </el-table-column>
+                    <el-table-column label="操作" width="160" fixed="right" align="center">
+                        <template #default="{row}">
+                            <el-button v-if="row.status==1" type="primary" size="small" @click="verifyPay(row)">确认收款</el-button>
+                            <el-button v-if="row.status==2" type="success" size="small" @click="openRecharge(row)">充值处理</el-button>
+                            <el-button v-if="row.status==3" type="info" size="small" plain @click="openDetail(row)">详情</el-button>
+                        </template>
+                    </el-table-column>
+                </el-table>
+            </el-tab-pane>
+
+            <el-tab-pane label="配置中心" name="config">
+                <el-row :gutter="30">
+                    <el-col :span="14">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                            <h3>📦 套餐管理</h3>
+                            <el-button type="primary" size="small" @click="openPkgEdit({})">新增套餐</el-button>
+                        </div>
+                        <el-table :data="packages" border size="small">
+                            <el-table-column prop="name" label="名称"></el-table-column>
+                            <el-table-column prop="price" label="价格" width="80"></el-table-column>
+                            <el-table-column label="状态" width="80">
+                                <template #default="{row}"><el-tag :type="row.is_active ? 'success' : 'info'" size="small">{{ row.is_active ? '上架' : '下架' }}</el-tag></template>
+                            </el-table-column>
+                            <el-table-column label="操作" width="100" align="center">
+                                <template #default="{row}"><el-button link type="primary" @click="openPkgEdit(row)">编辑</el-button></template>
+                            </el-table-column>
+                        </el-table>
+                    </el-col>
+                    <el-col :span="10">
+                        <el-card header="💰 收款码配置 (直接点击上传)" style="margin-bottom: 20px;">
+                            <el-form label-position="top">
+                                <el-form-item label="微信收款码">
+                                    <el-upload
+                                        class="qr-uploader"
+                                        action="api.php?action=upload_proof"
+                                        :show-file-list="false"
+                                        :on-success="(res)=>handleQrSuccess(res, 'qr_wechat')">
+                                        <img v-if="settings.qr_wechat" :src="settings.qr_wechat" class="qr-preview" />
+                                        <div v-else class="qr-uploader-icon">+</div>
+                                    </el-upload>
+                                </el-form-item>
+                                <el-form-item label="支付宝收款码">
+                                    <el-upload
+                                        class="qr-uploader"
+                                        action="api.php?action=upload_proof"
+                                        :show-file-list="false"
+                                        :on-success="(res)=>handleQrSuccess(res, 'qr_alipay')">
+                                        <img v-if="settings.qr_alipay" :src="settings.qr_alipay" class="qr-preview" />
+                                        <div v-else class="qr-uploader-icon">+</div>
+                                    </el-upload>
+                                </el-form-item>
+                                <el-button type="primary" style="width: 100%;" @click="saveSettings">保存配置</el-button>
+                            </el-form>
+                        </el-card>
+                        <el-card header="👤 新增管理员">
+                            <el-form :inline="true">
+                                <el-form-item style="margin-right: 10px; width: 140px;">
+                                    <el-input v-model="newAdmin.username" placeholder="账号"></el-input>
+                                </el-form-item>
+                                <el-form-item style="margin-right: 10px; width: 140px;">
+                                    <el-input v-model="newAdmin.password" placeholder="密码"></el-input>
+                                </el-form-item>
+                                <el-button type="warning" @click="addAdmin">添加</el-button>
+                            </el-form>
+                        </el-card>
+                    </el-col>
+                </el-row>
+            </el-tab-pane>
+        </el-tabs>
+
+        <el-dialog v-model="recharge.visible" title="⚡ 联通专属充值处理" width="500px">
+            <el-alert title="请使用联通专属通道完成充值" type="warning" :closable="false" style="margin-bottom: 20px;"></el-alert>
+            <el-form label-width="100px">
+                <el-form-item label="充值号码"><strong style="font-size: 18px; color: #E60021;">{{ recharge.row.user_phone }}</strong></el-form-item>
+                <el-form-item label="套餐内容">{{ recharge.row.package_snapshot }}</el-form-item>
+                <el-divider></el-divider>
+                <el-form-item label="实际成本"><el-input v-model="recharge.form.actual_pay"><template #prepend>¥</template></el-input></el-form-item>
+                <el-form-item label="会员账号" v-if="recharge.row.gift_type_snapshot == 2"><el-input v-model="recharge.form.member_account"></el-input></el-form-item>
+                <el-form-item label="操作备注"><el-input type="textarea" v-model="recharge.form.admin_remark" placeholder="如：流水号123456"></el-input></el-form-item>
+            </el-form>
+            <template #footer>
+                <el-button @click="recharge.visible = false">取消</el-button>
+                <el-button type="danger" @click="completeRecharge">确认标记为已充值</el-button>
+            </template>
+        </el-dialog>
+
+        <el-dialog v-model="pkgDialog.visible" :title="pkgDialog.form.id ? '编辑套餐' : '新增套餐'" width="450px">
+            <el-form label-width="80px">
+                <el-form-item label="套餐名称"><el-input v-model="pkgDialog.form.name"></el-input></el-form-item>
+                <el-form-item label="售价"><el-input v-model="pkgDialog.form.price" type="number"></el-input></el-form-item>
+                <el-form-item label="赠送描述"><el-input v-model="pkgDialog.form.gift_content"></el-input></el-form-item>
+                <el-form-item label="类型">
+                    <el-radio-group v-model="pkgDialog.form.gift_type"><el-radio :label="1">话费</el-radio><el-radio :label="2">会员权益</el-radio></el-radio-group>
+                </el-form-item>
+                <el-form-item label="状态"><el-switch v-model="pkgDialog.form.is_active" :active-value="1" :inactive-value="0" active-text="上架" inactive-text="下架"></el-switch></el-form-item>
+                <el-form-item label="排序权重"><el-input-number v-model="pkgDialog.form.sort" :min="0" :max="99"></el-input-number></el-form-item>
+            </el-form>
+            <template #footer>
+                <el-button @click="pkgDialog.visible = false">取消</el-button>
+                <el-button type="primary" @click="savePkg">保存</el-button>
+            </template>
+        </el-dialog>
+    </div>
+</div>
+
+<script>
+const { createApp, reactive, toRefs } = Vue;
+const API = 'api.php';
+
+createApp({
+    setup() {
+        const state = reactive({
+            isLogin: false, loading: false, login: { user: '', pass: '' },
+            activeTab: 'stats', statType: 'day', stats: {},
+            search: { phone: '', status: 'all', date: [] }, orderList: [],
+            recharge: { visible: false, row: {}, form: { channel: '联通专属通道', actual_pay: '', member_account: '', admin_remark: '' } },
+            packages: [], settings: { qr_wechat: '', qr_alipay: '' }, pkgDialog: { visible: false, form: {} },
+            newAdmin: { username: '', password: '' }
+        });
+
+        const post = (action, data = {}) => {
+            let fd = new FormData();
+            fd.append('action', action);
+            for (let k in data) fd.append(k, data[k]);
+            return axios.post(API, fd).then(res => res.data);
+        };
+
+        const doLogin = () => {
+            if (!state.login.user || !state.login.pass) return ElementPlus.ElMessage.warning('请输入账号密码');
+            state.loading = true;
+            let fd = new FormData();
+            fd.append('action', 'admin_login');
+            fd.append('username', state.login.user.trim());
+            fd.append('password', state.login.pass.trim());
+            axios.post(API, fd).then(res => {
+                state.loading = false;
+                if (res.data.code == 1) {
+                    state.isLogin = true;
+                    ElementPlus.ElMessage.success('登录成功');
+                    loadStats();
+                } else {
+                    ElementPlus.ElMessage.error(res.data.msg);
+                }
+            }).catch(e => {
+                state.loading = false;
+                alert('登录失败，可能是 api.php 报错或网络不通：' + e.message);
+            });
+        };
+
+        const logout = () => { state.isLogin = false; state.login.pass = ''; };
+        const loadStats = () => { post('admin_stats', { type: state.statType }).then(res => { if(res.code == 1) state.stats = res.data; }); };
+        const loadOrders = () => {
+            state.loading = true;
+            let data = { ...state.search };
+            if (state.search.date && state.search.date.length == 2) { data.start_date = state.search.date[0]; data.end_date = state.search.date[1]; }
+            post('admin_list_orders', data).then(res => { state.loading = false; if(res.code == 1) state.orderList = res.data; });
+        };
+        const verifyPay = (row) => { ElementPlus.ElMessageBox.confirm('确认该用户资金已到账？', '收款确认', { confirmButtonText: '确认到账', cancelButtonText: '取消', type: 'warning' }).then(() => { post('admin_verify_pay', { id: row.id }).then(() => { ElementPlus.ElMessage.success('操作成功'); loadOrders(); }); }); };
+        
+        const openRecharge = (row) => { 
+            state.recharge.row = row; 
+            state.recharge.form = { 
+                channel: '联通专属通道', 
+                actual_pay: row.pay_amount, 
+                member_account: '', 
+                admin_remark: '' 
+            }; 
+            state.recharge.visible = true; 
+        };
+        
+        const completeRecharge = () => { let data = { ...state.recharge.form, id: state.recharge.row.id }; post('admin_complete_recharge', data).then(res => { if (res.code == 1) { ElementPlus.ElMessage.success('订单已标记完成！'); state.recharge.visible = false; loadOrders(); } else { ElementPlus.ElMessage.error(res.msg); } }); };
+        
+        const exportExcel = () => {
+            let csv = "订单号,手机号,套餐,金额,用户备注,状态,下单时间\n";
+            state.orderList.forEach(r => { 
+                let statusMap = {0:'待付', 1:'待核', 2:'待充', 3:'完成'}; 
+                csv += `\t${r.order_no},${r.user_phone_masked},${r.package_snapshot},${r.pay_amount},${r.user_remark||''},${statusMap[r.status]},${r.created_at}\n`; 
+            });
+            let blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+            let link = document.createElement("a"); 
+            link.href = URL.createObjectURL(blob); 
+            link.download = "订单导出_" + new Date().toLocaleDateString() + ".csv"; 
+            link.click();
+        };
+
+        const handleTabChange = (tab) => { if (tab == 'stats') loadStats(); if (tab == 'orders') loadOrders(); if (tab == 'config') { post('get_packages').then(res => state.packages = res.data); post('get_payment_info').then(res => state.settings = res.data); } };
+        const openPkgEdit = (row) => { state.pkgDialog.form = JSON.parse(JSON.stringify(row)); if(state.pkgDialog.form.is_active === undefined) state.pkgDialog.form.is_active = 1; if(state.pkgDialog.form.gift_type === undefined) state.pkgDialog.form.gift_type = 1; if(state.pkgDialog.form.sort === undefined) state.pkgDialog.form.sort = 0; state.pkgDialog.visible = true; };
+        const savePkg = () => { post('admin_save_pkg', state.pkgDialog.form).then(() => { ElementPlus.ElMessage.success('保存成功'); state.pkgDialog.visible = false; handleTabChange('config'); }); };
+        const saveSettings = () => { post('admin_save_settings', state.settings).then(() => ElementPlus.ElMessage.success('配置已保存')); };
+        
+        const addAdmin = () => { 
+            if(!state.newAdmin.username || !state.newAdmin.password) return ElementPlus.ElMessage.warning('请填写账号和密码');
+            post('admin_add_admin', state.newAdmin).then(res => { 
+                if(res.code == 1) { 
+                    ElementPlus.ElMessage.success('添加管理员成功'); 
+                    state.newAdmin = {username:'', password:''}; 
+                } else { 
+                    ElementPlus.ElMessage.error(res.msg); 
+                } 
+            }); 
+        };
+        const openDetail = (row) => { let msg = `渠道：${row.recharge_channel}\n实付：${row.actual_pay}\n备注：${row.admin_remark}`; if(row.member_account) msg += `\n会员：${row.member_account}`; alert(msg); };
+
+        // 处理二维码上传成功
+        const handleQrSuccess = (res, type) => {
+            if(res.code == 1) {
+                state.settings[type] = res.data.url;
+                ElementPlus.ElMessage.success('上传成功，请记得点击保存配置');
+            } else {
+                ElementPlus.ElMessage.error(res.msg);
+            }
+        };
+
+        return { ...toRefs(state), doLogin, logout, loadStats, loadOrders, verifyPay, openRecharge, completeRecharge, openDetail, exportExcel, handleTabChange, openPkgEdit, savePkg, saveSettings, addAdmin, handleQrSuccess };
+    }
+}).use(ElementPlus).mount('#app');
+</script>
+</body>
+</html>

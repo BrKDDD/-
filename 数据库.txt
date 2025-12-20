@@ -1,0 +1,71 @@
+SET NAMES utf8mb4;
+SET FOREIGN_KEY_CHECKS = 0;
+
+-- 1. 强制重置
+DROP TABLE IF EXISTS `orders`;
+DROP TABLE IF EXISTS `packages`;
+DROP TABLE IF EXISTS `settings`;
+DROP TABLE IF EXISTS `admins`;
+
+-- 2. 建表
+CREATE TABLE `admins` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `username` varchar(50) NOT NULL,
+  `password` varchar(255) NOT NULL,
+  `last_login` datetime DEFAULT NULL,
+  `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_username` (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO `admins` (`username`, `password`) VALUES ('admin', MD5('123456'));
+
+CREATE TABLE `packages` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `name` varchar(100) NOT NULL,
+  `price` decimal(10,2) NOT NULL,
+  `gift_content` varchar(255) DEFAULT NULL,
+  `gift_type` tinyint(1) DEFAULT '1',
+  `sort` int(11) DEFAULT '0',
+  `is_active` tinyint(1) DEFAULT '1',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO `packages` (`name`, `price`, `gift_content`, `gift_type`, `sort`, `is_active`) VALUES 
+('100元话费特惠', 100.00, '赠送20元话费', 1, 10, 1),
+('200元话费特惠', 200.00, '赠送40元话费', 1, 9, 1),
+('100元会员礼包', 100.00, '赠送3个月视频会员', 2, 8, 1),
+('200元会员礼包', 200.00, '赠送6个月视频会员', 2, 7, 1);
+
+CREATE TABLE `settings` (
+  `key_name` varchar(50) NOT NULL,
+  `value` text,
+  PRIMARY KEY (`key_name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO `settings` VALUES ('qr_wechat', ''), ('qr_alipay', '');
+
+CREATE TABLE `orders` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `order_no` varchar(32) NOT NULL,
+  `user_phone` varchar(20) NOT NULL,
+  `package_id` int(11) NOT NULL,
+  `package_snapshot` varchar(255) DEFAULT NULL,
+  `gift_type_snapshot` tinyint(1) DEFAULT 1,
+  `pay_amount` decimal(10,2) NOT NULL,
+  `actual_pay` decimal(10,2) DEFAULT '0.00',
+  `pay_proof_img` varchar(255) DEFAULT NULL,
+  `user_remark` varchar(255) DEFAULT NULL,
+  `status` tinyint(4) DEFAULT '0',
+  `recharge_channel` varchar(50) DEFAULT NULL,
+  `member_account` varchar(100) DEFAULT NULL,
+  `admin_remark` text,
+  `operator_id` int(11) DEFAULT NULL,
+  `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
+  `pay_time` datetime DEFAULT NULL,
+  `recharge_time` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_order` (`order_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+SET FOREIGN_KEY_CHECKS = 1;

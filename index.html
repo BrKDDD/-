@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
+    <title>话费/会员特惠充值</title>
+    <link rel="stylesheet" href="https://cdn.staticfile.org/element-plus/2.3.8/index.min.css" />
+    <script src="https://cdn.staticfile.org/vue/3.3.4/vue.global.min.js"></script>
+    <script src="https://cdn.staticfile.org/element-plus/2.3.8/index.full.min.js"></script>
+    <script src="https://cdn.staticfile.org/axios/1.4.0/axios.min.js"></script>
+
+    <style>
+        body { margin: 0; background: #f7f8fa; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+        .app-container { max-width: 640px; margin: 0 auto; min-height: 100vh; background: #fff; display: flex; flex-direction: column; }
+        .header { background: linear-gradient(135deg, #409EFF 0%, #3a8ee6 100%); padding: 30px 20px; color: #fff; }
+        .header h2 { margin: 0; font-size: 24px; font-weight: 600; }
+        .header p { margin: 10px 0 0; opacity: 0.9; font-size: 14px; }
+        .content { padding: 20px; flex: 1; border-radius: 20px 20px 0 0; margin-top: -15px; background: #fff; position: relative; }
+        .pkg-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-top: 15px; }
+        .pkg-card { border: 1px solid #ebedf0; border-radius: 12px; padding: 20px 15px; text-align: center; cursor: pointer; transition: all 0.2s; position: relative; overflow: hidden; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.02); }
+        .pkg-card:active { transform: scale(0.98); background: #f9f9f9; }
+        .pkg-title { font-size: 16px; color: #333; margin-bottom: 8px; font-weight: bold; }
+        .pkg-price { color: #f56c6c; font-size: 24px; font-weight: bold; margin: 10px 0; }
+        .pkg-price span { font-size: 14px; font-weight: normal; }
+        .pkg-desc { font-size: 12px; color: #e6a23c; background: #fdf6ec; padding: 4px 8px; border-radius: 4px; display: inline-block; }
+        .pkg-type-tag { position: absolute; top: 0; right: 0; background: #409EFF; color: #fff; font-size: 10px; padding: 2px 6px; border-radius: 0 0 0 8px; }
+        .nav-bar { position: sticky; bottom: 0; background: #fff; border-top: 1px solid #eee; padding: 10px 0; display: flex; justify-content: space-around; }
+        .nav-item { text-align: center; color: #909399; font-size: 12px; flex: 1; cursor: pointer; }
+        .nav-item.active { color: #409EFF; font-weight: bold; }
+        .nav-icon { font-size: 20px; display: block; margin-bottom: 2px; }
+        .qr-container { text-align: center; background: #f9f9f9; padding: 20px; border-radius: 8px; margin: 15px 0; }
+        .qr-img { width: 180px; height: 180px; border-radius: 8px; }
+        .remark-tip { color: #f56c6c; font-weight: bold; font-size: 16px; margin-bottom: 15px; background: #fef0f0; padding: 10px; border-radius: 4px; }
+    </style>
+</head>
+<body>
+<div id="app" class="app-container">
+    <div v-if="currentTab === 'home'">
+        <div class="header"><h2>🔥 限时话费/会员特惠</h2><p>人工安全代充，预计10-60分钟到账</p></div>
+        <div class="content">
+            <el-alert title="请注意：未按照要求备注可能导致充值失败" type="warning" show-icon :closable="false"></el-alert>
+            <h3 style="margin: 20px 0 10px;">选择充值套餐</h3>
+            <div class="pkg-list" v-loading="loading">
+                <div v-for="pkg in packages" :key="pkg.id" class="pkg-card" @click="openBuy(pkg)">
+                    <div class="pkg-type-tag">{{ pkg.gift_type == 1 ? '话费' : '会员' }}</div>
+                    <div class="pkg-title">{{ pkg.name }}</div>
+                    <div class="pkg-price"><span>¥</span>{{ pkg.price }}</div>
+                    <div class="pkg-desc">{{ pkg.gift_content || (pkg.gift_type==1?'送话费':'送会员权益') }}</div>
+                </div>
+            </div>
+            <div style="text-align: center; margin-top: 30px; color: #999; font-size: 12px;">点击套餐卡片即可办理</div>
+        </div>
+    </div>
+    <div v-if="currentTab === 'search'">
+        <div class="header" style="background: linear-gradient(135deg, #67C23A 0%, #529b2e 100%);"><h2>🔍 订单进度查询</h2><p>输入信息查询您的充值状态</p></div>
+        <div class="content">
+            <div style="margin-top: 20px;">
+                <el-input v-model="query.phone" placeholder="请输入下单手机号" size="large" style="margin-bottom: 15px;"></el-input>
+                <el-input v-model="query.order_no" placeholder="请输入订单号" size="large" style="margin-bottom: 20px;"></el-input>
+                <el-button type="success" size="large" style="width: 100%;" @click="doQuery" :loading="loading">立即查询</el-button>
+            </div>
+            <div v-if="orderInfo" style="margin-top: 30px; border: 1px solid #eee; padding: 20px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
+                <div style="margin-bottom: 20px; text-align: center;">
+                    <div style="font-size: 14px; color: #666;">当前状态</div>
+                    <div style="font-size: 20px; font-weight: bold; margin-top: 5px;" :style="{color: orderInfo.status==3 ? '#67C23A' : '#E6A23C'}">{{ getStatusText(orderInfo.status) }}</div>
+                </div>
+                <el-steps :active="orderInfo.status" align-center finish-status="success"><el-step title="待付"></el-step><el-step title="待核"></el-step><el-step title="待充"></el-step><el-step title="完成"></el-step></el-steps>
+                <div style="margin-top: 20px; font-size: 13px; color: #666; background: #f8f8f8; padding: 10px; border-radius: 4px;"><p>套餐：{{ orderInfo.package_snapshot }}</p><p>订单号：{{ orderInfo.order_no }}</p><p>下单时间：{{ orderInfo.created_at }}</p></div>
+            </div>
+        </div>
+    </div>
+    <div class="nav-bar">
+        <div class="nav-item" :class="{active: currentTab==='home'}" @click="currentTab='home'"><span class="nav-icon">⚡</span>立即办理</div>
+        <div class="nav-item" :class="{active: currentTab==='search'}" @click="currentTab='search'"><span class="nav-icon">🔍</span>进度查询</div>
+    </div>
+    <el-dialog v-model="buyVisible" title="填写充值信息" width="85%" destroy-on-close center>
+        <div style="text-align: center; margin-bottom: 15px;"><div style="font-size: 16px; font-weight: bold;">{{ curPkg.name }}</div><div style="color: #f56c6c; font-size: 18px; margin-top: 5px;">¥{{ curPkg.price }}</div></div>
+        <el-form label-position="top">
+            <el-form-item label="充值手机号 (必填)"><el-input v-model="form.phone" placeholder="请输入11位手机号" maxlength="11" size="large"></el-input></el-form-item>
+            <el-form-item label="备注 (可选)"><el-input v-model="form.remark" placeholder="如：急用、特定的会员账号等" size="large"></el-input></el-form-item>
+        </el-form>
+        <template #footer><el-button @click="buyVisible=false">取消</el-button><el-button type="primary" @click="submitOrder" :loading="loading">提交并获取付款码</el-button></template>
+    </el-dialog>
+    <el-dialog v-model="payVisible" title="扫码支付" width="90%" :close-on-click-modal="false" center>
+        <div class="remark-tip">请在转账备注填写：{{ form.phone.slice(-4) }}</div>
+        <div class="qr-container">
+            <div v-if="!settings.qr_wechat && !settings.qr_alipay" style="color: #999; padding: 40px 0;">暂未配置收款码<br><small>(请联系管理员在后台配置)</small></div>
+            <img v-if="settings.qr_wechat" :src="settings.qr_wechat" class="qr-img" style="margin-bottom: 10px;">
+            <img v-if="settings.qr_alipay" :src="settings.qr_alipay" class="qr-img">
+            <p style="margin-top: 10px; font-size: 13px; color: #666;">订单号：<span style="user-select: all; font-weight: bold;">{{ createdOrderNo }}</span></p>
+        </div>
+        <el-upload action="api.php?action=upload_proof" :show-file-list="false" :on-success="handleUploadSuccess" :before-upload="beforeUpload" style="width: 100%;">
+            <el-button :type="proofUrl ? 'success' : 'primary'" plain style="width: 100%; height: 40px;">{{ proofUrl ? '✅ 截图已上传' : '📸 上传付款截图' }}</el-button>
+        </el-upload>
+        <el-button type="primary" style="width: 100%; margin-top: 20px; height: 45px; font-size: 16px;" @click="confirmPay" :loading="loading">我已付款，提交审核</el-button>
+    </el-dialog>
+</div>
+<script>
+const { createApp, reactive, toRefs } = Vue;
+const API = 'api.php';
+createApp({
+    setup() {
+        const state = reactive({ currentTab: 'home', loading: false, packages: [], settings: {}, curPkg: {}, buyVisible: false, payVisible: false, form: { phone: '', remark: '' }, createdOrderNo: '', proofUrl: '', query: { phone: '', order_no: '' }, orderInfo: null });
+        const init = () => { state.loading = true; axios.post(API, new FormData()).then(res => { /* dummy */ }); let fd1 = new FormData(); fd1.append('action', 'get_packages'); axios.post(API, fd1).then(res => { if(res.data.code == 1) state.packages = res.data.data; }); let fd2 = new FormData(); fd2.append('action', 'get_payment_info'); axios.post(API, fd2).then(res => { state.loading = false; if(res.data.code == 1) state.settings = res.data.data; }); }; init();
+        const openBuy = (pkg) => { state.curPkg = pkg; state.buyVisible = true; };
+        const submitOrder = () => { if(!/^1\d{10}$/.test(state.form.phone)) { ElementPlus.ElMessage.error('请输入正确的11位手机号'); return; } state.loading = true; let fd = new FormData(); fd.append('action', 'submit_order'); fd.append('phone', state.form.phone); fd.append('package_id', state.curPkg.id); fd.append('remark', state.form.remark); axios.post(API, fd).then(res => { state.loading = false; if(res.data.code == 1) { state.createdOrderNo = res.data.data.order_no; state.buyVisible = false; state.payVisible = true; state.proofUrl = ''; } else { alert(res.data.msg); } }); };
+        const beforeUpload = (file) => { const isImg = file.type === 'image/jpeg' || file.type === 'image/png'; if (!isImg) ElementPlus.ElMessage.error('只能上传图片!'); return isImg; };
+        const handleUploadSuccess = (res) => { if(res.code == 1) { state.proofUrl = res.data.url; ElementPlus.ElMessage.success('上传成功'); } else { ElementPlus.ElMessage.error(res.msg); } };
+        const confirmPay = () => { if(!state.proofUrl && !confirm('您未上传截图，确定直接提交吗？')) return; state.loading = true; let fd = new FormData(); fd.append('action', 'confirm_pay'); fd.append('order_no', state.createdOrderNo); fd.append('img', state.proofUrl); axios.post(API, fd).then(res => { state.loading = false; if(res.data.code == 1) { alert('提交成功！请等待管理员审核。'); state.payVisible = false; state.currentTab = 'search'; state.query.phone = state.form.phone; state.query.order_no = state.createdOrderNo; doQuery(); } else { alert(res.data.msg); } }); };
+        const doQuery = () => { if(!state.query.phone || !state.query.order_no) return; state.loading = true; let fd = new FormData(); fd.append('action', 'check_order'); fd.append('phone', state.query.phone); fd.append('order_no', state.query.order_no); axios.post(API, fd).then(res => { state.loading = false; if(res.data.code == 1) state.orderInfo = res.data.data; else { state.orderInfo = null; ElementPlus.ElMessage.warning(res.data.msg); } }); };
+        const getStatusText = (s) => { const map = {0:'待付款', 1:'待管理员核实', 2:'充值处理中', 3:'已完成'}; return map[s] || '未知'; };
+        return { ...toRefs(state), openBuy, submitOrder, beforeUpload, handleUploadSuccess, confirmPay, doQuery, getStatusText };
+    }
+}).use(ElementPlus).mount('#app');
+</script>
+</body>
+</html>
